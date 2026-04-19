@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>注意力治理模型审核</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Noto+Sans+SC:wght@300;400;500;700&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+          --bg-page: #f8fafc;
+          --bg-card: #ffffff;
+          --bg-hover: #f1f5f9;
+          --primary: #3b82f6;
+          --primary-hover: #2563eb;
+          --primary-light: #eff6ff;
+          --text-primary: #1e293b;
+          --text-secondary: #475569;
+          --text-muted: #94a3b8;
+          --border: #e2e8f0;
+          --success: #22c55e;
+          --warning: #eab308;
+          --error: #ef4444;
+          --radius-sm: 6px;
+          --radius-md: 8px;
+          --radius-lg: 12px;
+          --shadow-card: 0 1px 3px 0 rgba(0, 0, 0, 0.1), 0 1px 2px -1px rgba(0, 0, 0, 0.1);
+          --shadow-elevated: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+
+        * { font-family: 'Inter', 'Noto Sans SC', sans-serif; }
+
+        body {
+            font-family: 'Inter', 'Noto Sans SC', -apple-system, sans-serif;
+            background: var(--bg-page);
+            color: var(--text-primary);
+        }
+
+        .gradient-bg {
+            background: #ffffff;
+            border-bottom: 1px solid var(--border);
+            box-shadow: var(--shadow-card);
+        }
+
+        .glass-panel {
+            background: var(--bg-card);
+            border-radius: var(--radius-lg);
+            box-shadow: var(--shadow-card);
+            border: none;
+        }
+
+        .upload-box {
+            border: 2px dashed var(--border);
+            border-radius: var(--radius-lg);
+            background: #ffffff;
+            transition: all 0.2s ease;
+            cursor: pointer;
+        }
+        .upload-box:hover {
+            border-color: var(--primary);
+            background: var(--primary-light);
+        }
+
+        .check-pass {
+            border-left: 4px solid var(--success);
+            background: #f0fdf4;
+            border-radius: 0 var(--radius-md) var(--radius-md) 0;
+        }
+        .check-fail {
+            border-left: 4px solid var(--error);
+            background: #fef2f2;
+            border-radius: 0 var(--radius-md) var(--radius-md) 0;
+        }
+        .check-warn {
+            border-left: 4px solid var(--warning);
+            background: #fefce8;
+            border-radius: 0 var(--radius-md) var(--radius-md) 0;
+        }
+
+        .card-section {
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+
+        .btn-primary {
+            background: var(--primary);
+            color: #ffffff;
+            border-radius: var(--radius-md);
+            padding: 10px 20px;
+            font-weight: 500;
+            box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+            transition: all 0.2s ease;
+        }
+        .btn-primary:hover {
+            background: var(--primary-hover);
+            box-shadow: var(--shadow-elevated);
+        }
+
+        .btn-secondary {
+            background: #ffffff;
+            color: var(--text-secondary);
+            border: 1px solid var(--border);
+            border-radius: var(--radius-md);
+            padding: 10px 20px;
+            font-weight: 500;
+            transition: all 0.2s ease;
+        }
+        .btn-secondary:hover {
+            background: var(--bg-hover);
+            border-color: #cbd5e1;
+        }
+
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
+        .animate-fade-in { animation: fadeIn 0.5s ease-out; }
+        .file-input { opacity: 0; position: absolute; top: -9999px; left: -9999px; }
+        .loading-pulse { animation: pulse 2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .5; } }
+    </style>
+</head>
+<body class="bg-slate-50 min-h-screen">
+    <header class="bg-white border-b border-slate-200 py-4 shadow-sm sticky top-0 z-50">
+        <div class="container mx-auto px-4 max-w-5xl">
+            <div class="flex items-center justify-between">
+                <div>
+                    <h1 class="text-xl md:text-2xl font-bold text-slate-800">注意力治理模型审核</h1>
+                    <p class="text-slate-500 text-xs mt-1">界面注意力分配合规检测工具</p>
+                </div>
+                <button onclick="toggleConfigPanel()" id="configBtn" class="flex items-center gap-1.5 px-3 py-2 rounded-lg text-sm transition border border-slate-200 hover:bg-slate-50 text-slate-600">
+                    <i data-lucide="settings" class="w-4 h-4"></i>
+                    <span class="hidden sm:inline" id="configBtnText">视觉能力</span>
+                    <span id="configIndicator" class="w-1.5 h-1.5 rounded-full bg-slate-300"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 配置面板（折叠） -->
+    <div id="configPanel" class="hidden bg-white border-b border-slate-200">
+        <div class="container mx-auto px-4 py-4 max-w-5xl">
+            <div class="bg-slate-50 rounded-xl p-4 border border-slate-200">
+                <div class="flex items-center justify-between mb-3">
+                    <h3 class="text-sm font-bold text-slate-700">启用截图审核能力</h3>
+                    <button onclick="clearApiKey()" id="clearKeyBtn" class="text-xs text-slate-400 hover:text-red-600 transition flex items-center gap-1">
+                        <i data-lucide="trash-2" class="w-3 h-3"></i>
+                        清除配置
+                    </button>
+                </div>
+                <div class="flex gap-2 mb-2">
+                    <input type="password" id="apiKeyInput" placeholder="粘贴 Gemini Key（AIzaSy…）" 
+                        class="flex-1 px-3 py-2 bg-white border border-slate-200 rounded-lg text-sm text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
+                        oninput="saveApiKey()">
+                    <button onclick="toggleKeyVisibility()" class="px-3 py-2 bg-white text-slate-600 rounded-lg hover:bg-slate-100 transition text-sm border border-slate-200">
+                        显示
+                    </button>
+                </div>
+                <div class="flex items-center gap-2">
+                    <label class="text-xs text-slate-500 whitespace-nowrap">模型:</label>
+                    <input type="text" id="modelInput" value="gemini-2.5-flash" 
+                        class="flex-1 px-3 py-1.5 bg-white border border-slate-200 rounded-lg text-xs text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 font-mono"
+                        placeholder="gemini-2.5-flash">
+                    <button onclick="testModel()" class="px-3 py-1.5 bg-white text-slate-600 rounded-lg hover:bg-slate-100 transition text-xs border border-slate-200">测试连接</button>
+                </div>
+                <p class="text-xs text-slate-400 mt-2" id="keyStatus">未启用截图审核。输入 Key 后自动保存到当前浏览器。</p>
+            </div>
+        </div>
+    </div>
+
+    <main class="container mx-auto px-4 py-6 max-w-5xl">
+
+        <!-- 输入区域 -->
+        <section id="input-section" class="bg-white rounded-xl shadow-sm p-4 md:p-6 mb-6">
+            <h2 class="text-lg font-bold text-slate-800 mb-4 flex items-center gap-2">
+                <i data-lucide="upload-cloud" class="w-5 h-5 text-blue-500"></i>
+                提交审核材料
+            </h2>
+
+            <div id="dropZone" class="upload-box block w-full rounded-xl p-6 md:p-8 text-center bg-white mb-4" style="position: relative; overflow: hidden;">
+                <input type="file" id="fileInput" accept="image/*" multiple style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; z-index: 2;">
+                <div style="pointer-events: none; position: relative; z-index: 1;">
+                    <i data-lucide="image-plus" class="w-10 h-10 mx-auto text-slate-400 mb-3"></i>
+                    <p class="text-slate-700 font-medium mb-1">点击上传界面截图</p>
+                    <p class="text-slate-400 text-sm">支持多图，支持 Ctrl+V 粘贴</p>
+                </div>
+            </div>
+
+            <div class="mb-4">
+                <label class="block text-sm font-medium text-slate-700 mb-1.5">补充说明（可选）</label>
+                <textarea id="textInput" class="w-full h-20 p-3 text-sm bg-white border border-slate-200 rounded-lg text-slate-800 focus:ring-2 focus:ring-blue-500 focus:border-blue-500 resize-none" placeholder="描述当前场景，比如：用户正在编辑文档，突然弹出双11会员弹窗..."></textarea>
+            </div>
+
+            <div class="flex items-center justify-between pt-3 border-t border-slate-100">
+                <div class="text-sm text-slate-500">
+                    <span id="fileCountBadge">0</span> 张图片待审核
+                </div>
+                <button onclick="startAudit()" id="auditBtn" class="px-6 py-2.5 bg-blue-600 text-white rounded-lg hover:bg-blue-700 transition font-medium shadow-sm flex items-center gap-2">
+                    <i data-lucide="play" class="w-4 h-4"></i>
+                    开始审核
+                </button>
+            </div>
+
+            <div id="previewArea" class="hidden mt-4">
+                <h3 class="text-sm font-semibold text-slate-700 mb-2">已上传</h3>
+                <div id="previewGrid" class="flex gap-3 overflow-x-auto pb-2"></div>
+            </div>
+        </section>
+
+        <!-- 加载状态 -->
+        <section id="loading-section" class="hidden bg-white rounded-xl shadow-sm p-8 mb-6 text-center">
+            <div class="w-16 h-16 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto mb-4"></div>
+            <h3 class="text-lg font-bold text-slate-800 mb-2">正在分析...</h3>
+            <p class="text-slate-500 text-sm" id="loadingText">正在理解界面元素和注意力分配</p>
+        </section>
+
+        <!-- 报告 -->
+        <section id="report-section" class="hidden space-y-5">
+
+            <!-- 第1层：裁决头部 -->
+            <div id="verdictCard" class="bg-white rounded-xl shadow-sm p-6 border-l-4 border-blue-500">
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                    <div class="flex items-center gap-3 flex-1">
+                        <div id="verdictIcon" class="w-14 h-14 rounded-full flex items-center justify-center text-3xl shadow-md flex-shrink-0"></div>
+                        <div class="min-w-0">
+                            <div class="flex items-center gap-2 flex-wrap">
+                                <h2 id="verdictTitle" class="text-2xl font-bold"></h2>
+                                <span id="verdictLevel" class="px-2 py-0.5 rounded text-xs font-bold hidden"></span>
+                            </div>
+                            <p id="verdictDesc" class="text-slate-500 text-sm mt-0.5"></p>
+                        </div>
+                    </div>
+                    <div class="text-left md:text-right flex-shrink-0">
+                        <div id="scoreDisplay" class="text-5xl font-bold">0</div>
+                        <div class="text-sm text-slate-500">合规评分 /100</div>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-3 gap-3 mt-5 pt-5 border-t border-slate-100">
+                    <div class="text-center">
+                        <div class="text-xs text-slate-500 mb-1">P0 主因</div>
+                        <div id="countP0" class="text-2xl font-bold text-red-600">0</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-xs text-slate-500 mb-1">伴随冲突</div>
+                        <div id="countP1" class="text-2xl font-bold text-amber-600">0</div>
+                    </div>
+                    <div class="text-center">
+                        <div class="text-xs text-slate-500 mb-1">上线条件</div>
+                        <div id="countLaunch" class="text-lg font-bold text-slate-700">—</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 第2层：P0 主因（唯一） -->
+            <div id="p0Section" class="bg-white rounded-xl shadow-sm p-5 border-l-4 border-red-500">
+                <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <i data-lucide="octagon-alert" class="w-5 h-5 text-red-500"></i>
+                    P0 主因（唯一致命问题）
+                </h3>
+                <div id="p0List"></div>
+            </div>
+
+            <!-- 第3层：裁决结论 -->
+            <div id="execSummaryCard" class="bg-white rounded-xl shadow-sm p-5 border border-slate-200">
+                <div class="flex items-center justify-between mb-2">
+                    <h3 class="text-xs font-bold text-slate-400 uppercase tracking-wider">裁决结论</h3>
+                    <button onclick="copyVerdict()" class="text-xs text-slate-400 hover:text-blue-600 transition flex items-center gap-1" title="复制结论">
+                        <i data-lucide="copy" class="w-3 h-3"></i>
+                        <span>复制</span>
+                    </button>
+                </div>
+                <p id="execSummaryText" class="text-sm text-slate-700 leading-relaxed font-medium"></p>
+            </div>
+
+            <!-- 第4层：伴随冲突（按规则链组织） -->
+            <div id="accompanyingSection" class="bg-white rounded-xl shadow-sm p-5">
+                <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <i data-lucide="alert-triangle" class="w-5 h-5 text-amber-500"></i>
+                    伴随冲突
+                    <span class="text-xs font-normal text-slate-400 ml-1">由 P0 主因引发或加剧的次要问题</span>
+                </h3>
+                <div id="accompanyingList" class="space-y-4"></div>
+            </div>
+
+            <!-- 第5层：残留噪声（默认折叠） -->
+            <div class="bg-white rounded-xl shadow-sm overflow-hidden">
+                <button onclick="toggleCollapse('residualPanel', 'residualChevron')" class="w-full flex items-center justify-between p-5 text-left hover:bg-slate-50 transition">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2">
+                        <i data-lucide="volume-x" class="w-5 h-5 text-slate-400"></i>
+                        残留噪声
+                        <span class="text-xs font-normal text-slate-400 ml-1">可忽略的界面噪音，不影响上线决策</span>
+                    </h3>
+                    <i id="residualChevron" data-lucide="chevron-down" class="w-5 h-5 text-slate-400 transition-transform"></i>
+                </button>
+                <div id="residualPanel" class="hidden px-5 pb-5">
+                    <div id="residualList" class="space-y-2"></div>
+                </div>
+            </div>
+
+            <!-- 第6层：优先治理动作（只保留3条） -->
+            <div class="bg-white rounded-xl shadow-sm p-5">
+                <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2">
+                    <i data-lucide="arrow-down-wide-narrow" class="w-5 h-5 text-blue-500"></i>
+                    优先治理动作
+                </h3>
+                <div id="priorityActionsList" class="space-y-2"></div>
+            </div>
+
+            <!-- 第7层：规则命中（摘要默认展示，完整表折叠） -->
+            <div class="bg-white rounded-xl shadow-sm p-5">
+                <!-- 摘要行 -->
+                <div id="ruleSummaryLine" class="flex items-center gap-3 mb-3"></div>
+
+                <button onclick="toggleCollapse('ruleHitsPanel', 'ruleHitsChevron')" class="w-full flex items-center justify-between py-2 text-left hover:bg-slate-50 transition rounded-lg px-2 -mx-2">
+                    <h3 class="font-bold text-slate-800 flex items-center gap-2 text-sm">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-blue-500"></i>
+                        完整规则命中表
+                    </h3>
+                    <i id="ruleHitsChevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
+                </button>
+                <div id="ruleHitsPanel" class="hidden mt-2">
+                    <div id="ruleHitsTable" class="overflow-x-auto"></div>
+                </div>
+            </div>
+
+            <!-- 第8层：视觉依据 -->
+            <div class="bg-white rounded-xl shadow-sm p-5">
+                <h3 class="font-bold text-slate-800 mb-3 flex items-center gap-2 text-sm">
+                    <i data-lucide="eye" class="w-4 h-4 text-blue-500"></i>
+                    视觉依据
+                    <span class="text-xs font-normal text-slate-400 ml-1">截图中实际命中的元素</span>
+                </h3>
+                <div id="evidenceList" class="flex flex-wrap gap-2"></div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button onclick="exportReport('md')" class="flex-1 py-3 border border-slate-300 rounded-xl hover:bg-slate-50 font-medium flex items-center justify-center gap-2 transition">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                    导出 Markdown
+                </button>
+                <button onclick="exportReport('json')" class="flex-1 py-3 border border-slate-300 rounded-xl hover:bg-slate-50 font-medium flex items-center justify-center gap-2 transition">
+                    <i data-lucide="code" class="w-4 h-4"></i>
+                    导出 JSON
+                </button>
+                <button onclick="resetAll()" class="flex-1 py-3 bg-blue-600 text-white rounded-xl hover:bg-blue-700 font-medium shadow-sm flex items-center justify-center gap-2 transition">
+                    <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                    新的审核
+                </button>
+            </div>
+        </section>
+    </main>
+
+    <div id="toast" class="fixed bottom-6 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-6 py-3 rounded-full shadow-2xl transition-all duration-300 opacity-0 translate-y-8 pointer-events-none z-50 flex items-center gap-2">
+        <i data-lucide="info" class="w-5 h-5 text-blue-400"></i>
+        <span id="toastMsg" class="text-sm font-medium"></span>
+    </div>
+
+    <script>
+        // ========== 配置 ==========
+        let files = [];
+        let auditResult = null;
+        function getApiUrl() {
+            const model = document.getElementById('modelInput').value.trim() || 'gemini-2.5-flash';
+            return `https://generativelanguage.googleapis.com/v1/models/${model}:generateContent`;
+        }
+
+        const SYSTEM_PROMPT = `你是注意力治理裁决引擎。基于截图中的实际元素，按裁决链拍板定案。
+
+## 裁决链（4条规则，顺序执行）
+
+1. 准入：非用户触发→拦截；影响主任务→拦截；不需要用户感知→拦截。价值必须从曝光转向使用。
+2. 分级：P0唯一主焦点不可被遮挡；P1操作完必须有退出路径；P2不能成主焦点；P3不参与竞争。
+3. 调度：同一时刻只有一个P0主焦点；多个候选出现时保留当前任务其余降级；席位上限≤4，超出必须替换，不允许叠加；同类能力必须收敛为一个。
+4. 占位：不服务当前任务→退出；没被实际使用→退出；非主任务必须有明确退出路径。
+
+## 一票否决（满足任一即不通过）
+- 非用户触发且影响主任务
+- 主焦点冲突（多个元素抢P0）
+- 强注意力元素超过席位上限且未替换
+
+## 输出格式（严格JSON，不要markdown，不要分析过程）
+
+{
+  "score": 0-100,
+  "verdict": "pass" | "conditional" | "fail",
+  "level": "严重" | "警告" | "通过",
+  "executiveSummary": "第一句：具体元素与冲突性质（如'顶部会员弹窗抢占文档编辑区主焦点，打断用户主任务'）。第二句：治理动作（如'立即移除弹窗，将会员引导降级为P2弱提示'）。",
+  "primaryCause": {
+    "title": "P0主因标题",
+    "rule": "准入/分级/调度/占位",
+    "element": "命中元素名",
+    "conflict": "冲突说明：该元素如何违反该规则",
+    "action": "处理动作"
+  },
+  "accompanying": [
+    { "title": "伴随冲突标题", "rule": "准入/分级/调度/占位", "element": "命中元素名", "conflict": "冲突说明", "action": "处理动作" }
+  ],
+  "residual": [
+    { "title": "残留噪声标题", "element": "命中元素名", "conflict": "冲突说明", "action": "处理动作" }
+  ],
+  "priorityActions": ["动作1", "动作2", "动作3"],
+  "ruleSummary": { "total": 4, "violated": 2, "passed": 2, "violatedRules": ["准入", "调度"] },
+  "ruleHits": [
+    { "rule": "准入", "result": "违反/符合", "element": "命中元素", "note": "一句话" },
+    { "rule": "分级", "result": "违反/符合", "element": "命中元素", "note": "一句话" },
+    { "rule": "调度", "result": "违反/符合", "element": "命中元素", "note": "一句话" },
+    { "rule": "占位", "result": "违反/符合", "element": "命中元素", "note": "一句话" }
+  ],
+  "visualEvidence": ["元素1", "元素2"]
+}
+
+## 强制约束（违反任一条即为错误输出）
+1. verdict="fail" 时，primaryCause 必须有且仅有1条，不能为0也不能大于1。
+2. accompanying 中的问题必须明确是 primaryCause 的伴随冲突，不是独立主因。
+3. residual 中的问题是可忽略的残留噪声，不影响上线决策。
+4. 每条问题必须包含 element、rule（P2可缺）、conflict、action 四个字段。
+5. conflict 必须写清楚该元素如何违反规则（如'弹窗遮挡编辑区，用户无法继续输入'），禁止抽象概括。
+6. action 必须是可执行的界面动作（如"移除弹窗""降级为弱提示""添加关闭按钮""收敛为单一入口"）。
+7. priorityActions 必须是动作指令，每条≤15字，共3条，按执行顺序排列。
+8. executiveSummary 严格两句话，第一句定性，第二句定动作。
+9. ruleHits 只有4条（准入、分级、调度、占位），"席位上限"并入调度。
+10. 所有问题必须是截图中实际可见的元素，不允许脑补。
+11. 不写分析过程、不写背景、不写"由于"、不写"可能"、不写建议性语气。`;
+
+        // ========== 初始化 ==========
+        window.onload = function() {
+            lucide.createIcons();
+            initUpload();
+            initPaste();
+            loadApiKey();
+        };
+
+        // ========== 视觉能力配置管理 ==========
+        let configPanelOpen = false;
+
+        function toggleConfigPanel() {
+            const panel = document.getElementById('configPanel');
+            configPanelOpen = !configPanelOpen;
+            if (configPanelOpen) {
+                panel.classList.remove('hidden');
+                lucide.createIcons();
+            } else {
+                panel.classList.add('hidden');
+            }
+        }
+
+        function loadApiKey() {
+            const saved = localStorage.getItem('gemini_api_key');
+            const indicator = document.getElementById('configIndicator');
+            const status = document.getElementById('keyStatus');
+            const clearBtn = document.getElementById('clearKeyBtn');
+            if (saved) {
+                document.getElementById('apiKeyInput').value = saved;
+                indicator.className = 'w-1.5 h-1.5 rounded-full bg-green-500';
+                status.textContent = '截图审核能力已启用。Key 仅保存在当前浏览器中。';
+                if (clearBtn) clearBtn.classList.remove('hidden');
+            } else {
+                indicator.className = 'w-1.5 h-1.5 rounded-full bg-slate-300';
+                status.textContent = '未启用截图审核。输入 Key 后自动保存到当前浏览器。';
+                if (clearBtn) clearBtn.classList.add('hidden');
+            }
+        }
+
+        function saveApiKey() {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            const indicator = document.getElementById('configIndicator');
+            const status = document.getElementById('keyStatus');
+            const clearBtn = document.getElementById('clearKeyBtn');
+            if (key) {
+                localStorage.setItem('gemini_api_key', key);
+                indicator.className = 'w-1.5 h-1.5 rounded-full bg-green-500';
+                status.textContent = '截图审核能力已启用。Key 仅保存在当前浏览器中。';
+                if (clearBtn) clearBtn.classList.remove('hidden');
+            }
+        }
+
+        function clearApiKey() {
+            localStorage.removeItem('gemini_api_key');
+            document.getElementById('apiKeyInput').value = '';
+            const indicator = document.getElementById('configIndicator');
+            const status = document.getElementById('keyStatus');
+            const clearBtn = document.getElementById('clearKeyBtn');
+            indicator.className = 'w-1.5 h-1.5 rounded-full bg-slate-300';
+            status.textContent = '未启用截图审核。输入 Key 后自动保存到当前浏览器。';
+            if (clearBtn) clearBtn.classList.add('hidden');
+            showToast('配置已清除');
+        }
+
+        function toggleKeyVisibility() {
+            const input = document.getElementById('apiKeyInput');
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        function getApiKey() {
+            const key = document.getElementById('apiKeyInput').value.trim();
+            if (!key) {
+                showToast('请先启用截图审核能力');
+                if (!configPanelOpen) toggleConfigPanel();
+                setTimeout(() => document.getElementById('apiKeyInput').focus(), 100);
+                return null;
+            }
+            return key;
+        }
+
+        // ========== 文件上传 ==========
+        function initUpload() {
+            const input = document.getElementById('fileInput');
+            const zone = document.getElementById('dropZone');
+
+            input.addEventListener('change', function(e) {
+                if (e.target.files && e.target.files.length > 0) {
+                    handleFiles(e.target.files);
+                    setTimeout(() => { input.value = ''; }, 100);
+                }
+            });
+
+            // 拖放视觉反馈绑定到 input 和 zone 两者
+            [input, zone].forEach(el => {
+                el.addEventListener('dragover', function(e) { e.preventDefault(); zone.classList.add('bg-blue-50', 'border-blue-400'); });
+                el.addEventListener('dragleave', function(e) { e.preventDefault(); zone.classList.remove('bg-blue-50', 'border-blue-400'); });
+            });
+            zone.addEventListener('drop', function(e) {
+                e.preventDefault();
+                zone.classList.remove('bg-blue-50', 'border-blue-400');
+                if (e.dataTransfer.files) handleFiles(e.dataTransfer.files);
+            });
+        }
+
+        function handleFiles(fileList) {
+            const newFiles = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+            if (newFiles.length === 0) { showToast('请选择图片文件'); return; }
+            newFiles.forEach(file => {
+                files.push(file);
+                const reader = new FileReader();
+                reader.onload = function(e) { addPreview(file.name, e.target.result); };
+                reader.readAsDataURL(file);
+            });
+            updatePreview();
+            showToast(`已添加 ${newFiles.length} 张图片`);
+        }
+
+        function addPreview(name, src) {
+            const grid = document.getElementById('previewGrid');
+            const idx = files.length - 1;
+            const div = document.createElement('div');
+            div.className = 'flex-shrink-0 relative group';
+            div.style.width = '100px';
+            div.innerHTML = `
+                <img src="${src}" class="w-full h-20 object-cover rounded-lg shadow-sm border border-slate-200">
+                <button onclick="removeFile(${idx})" class="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition flex items-center justify-center hover:bg-red-600">
+                    <i data-lucide="x" class="w-3 h-3"></i>
+                </button>
+            `;
+            grid.appendChild(div);
+            lucide.createIcons();
+        }
+
+        function removeFile(index) {
+            files.splice(index, 1);
+            refreshPreviews();
+            updatePreview();
+        }
+
+        function refreshPreviews() {
+            const grid = document.getElementById('previewGrid');
+            grid.innerHTML = '';
+            files.forEach((file, idx) => {
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const div = document.createElement('div');
+                    div.className = 'flex-shrink-0 relative group';
+                    div.style.width = '100px';
+                    div.innerHTML = `
+                        <img src="${e.target.result}" class="w-full h-20 object-cover rounded-lg shadow-sm border border-slate-200">
+                        <button onclick="removeFile(${idx})" class="absolute -top-2 -right-2 w-6 h-6 bg-red-500 text-white rounded-full shadow-md opacity-0 group-hover:opacity-100 transition flex items-center justify-center hover:bg-red-600">
+                            <i data-lucide="x" class="w-3 h-3"></i>
+                        </button>
+                    `;
+                    grid.appendChild(div);
+                    lucide.createIcons();
+                };
+                reader.readAsDataURL(file);
+            });
+        }
+
+        function updatePreview() {
+            const area = document.getElementById('previewArea');
+            const count = document.getElementById('fileCountBadge');
+            if (files.length > 0) {
+                area.classList.remove('hidden');
+                count.textContent = files.length;
+            } else {
+                area.classList.add('hidden');
+                count.textContent = '0';
+            }
+        }
+
+        // ========== 粘贴 ==========
+        function initPaste() {
+            document.addEventListener('paste', function(e) {
+                if (e.target.tagName === 'TEXTAREA' || e.target.id === 'apiKeyInput') return;
+                const items = e.clipboardData.items;
+                let found = false;
+                for (let item of items) {
+                    if (item.type.indexOf('image') !== -1) {
+                        e.preventDefault();
+                        found = true;
+                        const blob = item.getAsFile();
+                        if (blob) {
+                            const file = new File([blob], `paste-${Date.now()}.png`, { type: 'image/png' });
+                            files.push(file);
+                            const reader = new FileReader();
+                            reader.onload = function(e) { addPreview(file.name, e.target.result); updatePreview(); };
+                            reader.readAsDataURL(file);
+                        }
+                    }
+                }
+                if (found) showToast('截图已粘贴');
+            });
+        }
+
+        // ========== 核心：调用 Gemini API ==========
+        async function startAudit() {
+            const apiKey = getApiKey();
+            if (!apiKey) return;
+
+            if (files.length === 0) {
+                showToast('请先上传截图');
+                return;
+            }
+
+            document.getElementById('input-section').classList.add('hidden');
+            document.getElementById('loading-section').classList.remove('hidden');
+            document.getElementById('loadingText').textContent = '正在读取图片...';
+
+            try {
+                // 准备图片数据
+                const imagePromises = files.map(file => {
+                    return new Promise((resolve) => {
+                        const reader = new FileReader();
+                        reader.onload = function(e) {
+                            const base64 = e.target.result.split(',')[1];
+                            resolve({
+                                inlineData: {
+                                    mimeType: file.type,
+                                    data: base64
+                                }
+                            });
+                        };
+                        reader.readAsDataURL(file);
+                    });
+                });
+
+                const imageParts = await Promise.all(imagePromises);
+                const text = document.getElementById('textInput').value.trim();
+
+                // 构建请求
+                const contents = {
+                    contents: [{
+                        parts: [
+                            { text: SYSTEM_PROMPT },
+                            { text: `请审核以下${files.length}张界面截图${text ? '，补充说明：' + text : ''}。严格按照JSON格式返回，不要添加markdown代码块。` },
+                            ...imageParts
+                        ]
+                    }],
+                    generationConfig: {
+                        temperature: 0.2,
+                        maxOutputTokens: 8192
+                    }
+                };
+
+                document.getElementById('loadingText').textContent = '正在分析界面注意力分配...';
+
+                const apiUrl = getApiUrl();
+                const response = await fetch(`${apiUrl}?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify(contents)
+                });
+
+                if (!response.ok) {
+                    const errorBody = await response.json().catch(() => ({}));
+                    const err = new Error(errorBody.error?.message || `HTTP ${response.status} ${response.statusText}`);
+                    err.status = response.status;
+                    err.errorBody = errorBody;
+                    throw err;
+                }
+
+                const data = await response.json();
+                let resultText = data.candidates[0].content.parts[0].text;
+
+                // 增强 JSON 提取：先尝试提取 ```json ... ``` 或 {...} 内容
+                const codeBlockMatch = resultText.match(/```(?:json)?\s*([\s\S]*?)\s*```/);
+                if (codeBlockMatch) {
+                    resultText = codeBlockMatch[1].trim();
+                } else {
+                    // 无代码块时，提取第一个 { 到最后一个 }
+                    const jsonStart = resultText.indexOf('{');
+                    const jsonEnd = resultText.lastIndexOf('}');
+                    if (jsonStart !== -1 && jsonEnd !== -1 && jsonEnd > jsonStart) {
+                        resultText = resultText.slice(jsonStart, jsonEnd + 1);
+                    }
+                }
+
+                // 尝试解析 JSON，带容错修复
+                let parsed = null;
+                let parseError = null;
+
+                // 第1次：标准解析
+                try { parsed = JSON.parse(resultText); } catch (e) { parseError = e; }
+
+                // 第2次：修复常见格式问题（无引号属性名、单引号、尾随逗号）
+                if (!parsed) {
+                    try {
+                        let fixed = resultText
+                            .replace(/([{,]\s*)([a-zA-Z_][a-zA-Z0-9_]*)\s*:/g, '$1"$2":')  // 给无引号属性名加引号
+                            .replace(/'([^']*)'(?=\s*[:},\]])/g, '"$1"')                       // 单引号属性名 → 双引号
+                            .replace(/'([^']*)'(?=\s*[,}\]])/g, '"$1"')                        // 单引号字符串值 → 双引号
+                            .replace(/,\s*([}\]])/g, '$1');                                     // 去掉尾随逗号
+                        parsed = JSON.parse(fixed);
+                    } catch (e) { parseError = e; }
+                }
+
+                if (!parsed) {
+                    console.error('Raw response text:', resultText);
+                    throw new Error(`返回内容不是合法 JSON。原始文本已输出到 Console (F12)。错误: ${parseError.message}`);
+                }
+
+                auditResult = parsed;
+                showReport();
+                showToast('✅ 审核完成');
+
+            } catch (error) {
+                console.error(error);
+                document.getElementById('loading-section').classList.add('hidden');
+                document.getElementById('input-section').classList.remove('hidden');
+
+                let msg = error.message;
+                let status = error.status || '';
+
+                if (msg.includes('API key not valid') || msg.includes('API key')) {
+                    msg = '截图解析失败：视觉能力配置无效，请检查 Key 是否正确';
+                } else if (msg.includes('quota')) {
+                    msg = '当前额度已用完，请稍后再试';
+                } else if (msg.includes('location') && msg.includes('not supported')) {
+                    msg = '当前地区暂不支持该服务，请切换网络环境后重试';
+                } else if (status === 404 || msg.includes('not found') || msg.includes('model')) {
+                    msg = '当前模型不可用，请尝试更换模型名称后重试';
+                } else if (status === 403) {
+                    msg = '服务访问受限，请检查配置权限';
+                } else if (status === 429) {
+                    msg = '请求过于频繁，请稍后再试';
+                } else if (status >= 500) {
+                    msg = '服务暂时不可用，请稍后再试';
+                } else {
+                    msg = '截图解析失败，请检查视觉能力配置后重试';
+                }
+
+                showToast('❌ ' + msg);
+                console.error('Full error:', error.errorBody || error);
+            }
+        }
+
+        function toggleCollapse(panelId, chevronId) {
+            const panel = document.getElementById(panelId);
+            const chevron = document.getElementById(chevronId);
+            if (panel.classList.contains('hidden')) {
+                panel.classList.remove('hidden');
+                chevron.style.transform = 'rotate(180deg)';
+            } else {
+                panel.classList.add('hidden');
+                chevron.style.transform = 'rotate(0deg)';
+            }
+        }
+
+        function copyVerdict() {
+            const text = document.getElementById('execSummaryText').textContent;
+            if (!text) return;
+            navigator.clipboard.writeText(text).then(() => {
+                showToast('✅ 已复制到剪贴板');
+            }).catch(() => {
+                showToast('❌ 复制失败');
+            });
+        }
+
+        function showReport() {
+            document.getElementById('loading-section').classList.add('hidden');
+            document.getElementById('report-section').classList.remove('hidden');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+
+            const r = auditResult;
+            const score = r.score || 0;
+            const verdict = r.verdict || 'fail';
+            const level = r.level || (verdict === 'pass' ? '通过' : verdict === 'conditional' ? '警告' : '严重');
+            const summary = r.summary || (verdict === 'pass' ? '符合注意力治理规范' : '存在违规，需修复');
+
+            document.getElementById('scoreDisplay').textContent = score;
+
+            // ===== 兼容新旧格式：提取 primaryCause / accompanying / residual =====
+            let primaryCause = r.primaryCause || null;
+            let accompanying = r.accompanying || [];
+            let residual = r.residual || [];
+
+            // 旧格式 fallback：从 issues 中提取
+            if (!primaryCause && r.issues) {
+                let p0Issues = [], p1Issues = [], p2Issues = [];
+                if (Array.isArray(r.issues)) {
+                    r.issues.forEach(i => {
+                        const p = i.priority || (i.severity === 'high' ? 'P0' : 'P1');
+                        if (p === 'P0') p0Issues.push(i);
+                        else if (p === 'P1') p1Issues.push(i);
+                        else p2Issues.push(i);
+                    });
+                } else {
+                    p0Issues = r.issues.p0 || [];
+                    p1Issues = r.issues.p1 || [];
+                    p2Issues = r.issues.p2 || [];
+                }
+                if (p0Issues.length > 0) {
+                    const i = p0Issues[0];
+                    primaryCause = { title: i.title, rule: i.rule, element: i.element, conflict: i.title, action: i.action || i.fix };
+                }
+                accompanying = p1Issues.map(i => ({ title: i.title, rule: i.rule, element: i.element, conflict: i.title, action: i.action || i.fix }));
+                residual = p2Issues.map(i => ({ title: i.title, rule: i.rule, element: i.element, conflict: i.title, action: i.action || i.fix }));
+            }
+
+            // P0 唯一化保证
+            if (Array.isArray(primaryCause)) primaryCause = primaryCause[0];
+
+            document.getElementById('countP0').textContent = primaryCause ? 1 : 0;
+            document.getElementById('countP1').textContent = accompanying.length;
+
+            const launchEl = document.getElementById('countLaunch');
+            if (verdict === 'pass') {
+                launchEl.textContent = '满足';
+                launchEl.className = 'text-lg font-bold text-green-600';
+            } else if (verdict === 'conditional') {
+                launchEl.textContent = '有条件';
+                launchEl.className = 'text-lg font-bold text-amber-600';
+            } else {
+                launchEl.textContent = '不满足';
+                launchEl.className = 'text-lg font-bold text-red-600';
+            }
+
+            const card = document.getElementById('verdictCard');
+            const icon = document.getElementById('verdictIcon');
+            const title = document.getElementById('verdictTitle');
+            const levelBadge = document.getElementById('verdictLevel');
+            const desc = document.getElementById('verdictDesc');
+
+            if (verdict === 'pass') {
+                card.className = 'bg-white rounded-xl shadow-sm p-6 border-l-4 border-green-500';
+                icon.className = 'w-14 h-14 rounded-full flex items-center justify-center text-3xl shadow-md bg-green-50 text-green-600 flex-shrink-0';
+                icon.innerHTML = '✓';
+                title.textContent = '审核通过';
+                title.className = 'text-2xl font-bold text-green-700';
+                levelBadge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-800';
+                levelBadge.textContent = level;
+                levelBadge.classList.remove('hidden');
+            } else if (verdict === 'conditional') {
+                card.className = 'bg-white rounded-xl shadow-sm p-6 border-l-4 border-amber-500';
+                icon.className = 'w-14 h-14 rounded-full flex items-center justify-center text-3xl shadow-md bg-amber-50 text-amber-600 flex-shrink-0';
+                icon.innerHTML = '!';
+                title.textContent = '有条件通过';
+                title.className = 'text-2xl font-bold text-amber-700';
+                levelBadge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-amber-100 text-amber-800';
+                levelBadge.textContent = level;
+                levelBadge.classList.remove('hidden');
+            } else {
+                card.className = 'bg-white rounded-xl shadow-sm p-6 border-l-4 border-red-500';
+                icon.className = 'w-14 h-14 rounded-full flex items-center justify-center text-3xl shadow-md bg-red-50 text-red-600 flex-shrink-0';
+                icon.innerHTML = '✕';
+                title.textContent = '审核不通过';
+                title.className = 'text-2xl font-bold text-red-700';
+                levelBadge.className = 'px-2 py-0.5 rounded text-xs font-bold bg-red-100 text-red-800';
+                levelBadge.textContent = level;
+                levelBadge.classList.remove('hidden');
+            }
+            desc.textContent = summary;
+
+            // ===== 管理层摘要 =====
+            const execCard = document.getElementById('execSummaryCard');
+            const execText = document.getElementById('execSummaryText');
+            if (r.executiveSummary) {
+                execCard.classList.remove('hidden');
+                execText.textContent = r.executiveSummary;
+            } else if (summary) {
+                execCard.classList.remove('hidden');
+                execText.textContent = summary;
+            } else {
+                execCard.classList.add('hidden');
+            }
+
+            // ===== P0 主因（唯一） =====
+            const p0List = document.getElementById('p0List');
+            const p0Section = document.getElementById('p0Section');
+            p0List.innerHTML = '';
+            if (!primaryCause) {
+                if (verdict === 'fail') {
+                    p0Section.classList.remove('hidden');
+                    p0List.innerHTML = '<div class="p-3 rounded-lg bg-red-50 border border-red-200 text-sm text-red-700">裁决异常：结果为不通过但未生成 P0 主因。请检查截图清晰度或重新审核。</div>';
+                } else {
+                    p0Section.classList.add('hidden');
+                }
+            } else {
+                p0Section.classList.remove('hidden');
+                p0List.innerHTML = renderIssueCard(primaryCause, 'p0');
+            }
+
+            // ===== 伴随冲突（按规则链分组：准入→分级→调度→占位） =====
+            const acList = document.getElementById('accompanyingList');
+            const acSection = document.getElementById('accompanyingSection');
+            acList.innerHTML = '';
+            if (accompanying.length === 0) {
+                acSection.classList.add('hidden');
+            } else {
+                acSection.classList.remove('hidden');
+                const chainOrder = ['准入', '分级', '调度', '占位'];
+                const grouped = {};
+                chainOrder.forEach(k => grouped[k] = []);
+                accompanying.forEach(item => {
+                    const rule = item.rule || '其他';
+                    if (grouped[rule]) grouped[rule].push(item);
+                    else {
+                        if (!grouped['其他']) grouped['其他'] = [];
+                        grouped['其他'].push(item);
+                    }
+                });
+                chainOrder.forEach(rule => {
+                    const items = grouped[rule];
+                    if (!items || items.length === 0) return;
+                    const groupDiv = document.createElement('div');
+                    groupDiv.className = 'border-l-4 border-slate-200 pl-3';
+                    const ruleColor = { '准入': 'text-red-600', '分级': 'text-amber-600', '调度': 'text-blue-600', '占位': 'text-slate-600' }[rule] || 'text-slate-600';
+                    groupDiv.innerHTML = `
+                        <div class="flex items-center gap-2 mb-2">
+                            <span class="text-xs font-bold ${ruleColor} uppercase tracking-wide">${rule}</span>
+                            <span class="text-xs text-slate-400">${items.length} 条</span>
+                        </div>
+                        <div class="space-y-2">${items.map(i => renderIssueCard(i, 'p1')).join('')}</div>
+                    `;
+                    acList.appendChild(groupDiv);
+                });
+            }
+
+            // ===== 残留噪声 =====
+            const resList = document.getElementById('residualList');
+            resList.innerHTML = '';
+            if (residual.length === 0) {
+                resList.innerHTML = '<div class="text-sm text-slate-500">无残留噪声</div>';
+            } else {
+                residual.forEach(item => {
+                    resList.innerHTML += renderIssueCard(item, 'p2');
+                });
+            }
+
+            // ===== 优先治理动作（只保留3条） =====
+            const paList = document.getElementById('priorityActionsList');
+            paList.innerHTML = '';
+            const actions = r.priorityActions || r.priorityOrder || [];
+            const top3 = actions.slice(0, 3);
+            if (top3.length === 0) {
+                paList.innerHTML = '<div class="text-sm text-slate-500">无优先动作数据</div>';
+            } else {
+                top3.forEach((step, idx) => {
+                    const div = document.createElement('div');
+                    div.className = 'flex items-center gap-3 p-3 rounded-lg bg-blue-50 border border-blue-100';
+                    div.innerHTML = `
+                        <div class="w-6 h-6 rounded-full bg-blue-600 text-white flex items-center justify-center text-xs font-bold flex-shrink-0">${idx + 1}</div>
+                        <span class="text-sm font-medium text-slate-800">${step}</span>
+                    `;
+                    paList.appendChild(div);
+                });
+            }
+
+            // ===== 规则命中摘要 + 完整表 =====
+            const ruleSummaryLine = document.getElementById('ruleSummaryLine');
+            const ruleHitsTable = document.getElementById('ruleHitsTable');
+            const ruleHits = r.ruleHits || [];
+
+            // 摘要行
+            if (r.ruleSummary) {
+                const rs = r.ruleSummary;
+                const violated = rs.violatedRules || [];
+                ruleSummaryLine.innerHTML = `
+                    <span class="text-sm font-medium text-slate-700">规则命中</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${rs.total || 4} 项检查</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold ${rs.violated > 0 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">${rs.violated || 0} 项违反</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-700">${rs.passed || 0} 项符合</span>
+                    ${violated.length > 0 ? `<span class="text-xs text-slate-500">违反：${violated.join('、')}</span>` : ''}
+                `;
+            } else {
+                const violated = ruleHits.filter(h => h.result === '违反');
+                const passed = ruleHits.filter(h => h.result === '符合');
+                ruleSummaryLine.innerHTML = `
+                    <span class="text-sm font-medium text-slate-700">规则命中</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-slate-100 text-slate-600">${ruleHits.length} 项检查</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold ${violated.length > 0 ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">${violated.length} 项违反</span>
+                    <span class="px-2 py-0.5 rounded text-xs font-bold bg-green-100 text-green-700">${passed.length} 项符合</span>
+                `;
+            }
+
+            // 完整表
+            if (ruleHits.length > 0) {
+                const rows = ruleHits.map(h => `
+                    <tr class="border-b border-slate-100 last:border-0">
+                        <td class="py-2 px-3 text-sm font-medium text-slate-700">${h.rule}</td>
+                        <td class="py-2 px-3">
+                            <span class="px-2 py-0.5 rounded text-xs font-bold ${h.result === '违反' ? 'bg-red-100 text-red-700' : 'bg-green-100 text-green-700'}">${h.result}</span>
+                        </td>
+                        <td class="py-2 px-3 text-xs text-slate-600">${h.element || '-'}</td>
+                        <td class="py-2 px-3 text-xs text-slate-500">${h.note || ''}</td>
+                    </tr>
+                `).join('');
+                ruleHitsTable.innerHTML = `
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200">
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">规则</th>
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">结果</th>
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">命中元素</th>
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">说明</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                `;
+            } else {
+                const checks = r.checks || r.details || [];
+                const ruleMap = { '准入':'准入', '分级':'分级', '调度':'调度', '占位':'占位', '席位':'调度' };
+                const rows = checks.filter(c => c.phase && ruleMap[c.phase]).map(c => `
+                    <tr class="border-b border-slate-100 last:border-0">
+                        <td class="py-2 px-3 text-sm font-medium text-slate-700">${ruleMap[c.phase] || c.phase}</td>
+                        <td class="py-2 px-3">
+                            <span class="px-2 py-0.5 rounded text-xs font-bold ${c.result === 'fail' ? 'bg-red-100 text-red-700' : c.result === 'warning' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700'}">${c.result === 'fail' ? '违反' : c.result === 'warning' ? '警告' : '符合'}</span>
+                        </td>
+                        <td class="py-2 px-3 text-xs text-slate-600">${c.element || c.evidence || '-'}</td>
+                        <td class="py-2 px-3 text-xs text-slate-500">${c.action || c.recommendation || ''}</td>
+                    </tr>
+                `).join('');
+                ruleHitsTable.innerHTML = rows ? `
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="border-b border-slate-200">
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">规则</th>
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">结果</th>
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">命中元素</th>
+                                <th class="py-2 px-3 text-xs font-semibold text-slate-500">说明</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rows}</tbody>
+                    </table>
+                ` : '<div class="text-sm text-slate-500">无规则命中数据</div>';
+            }
+
+            // ===== 视觉依据（精简，只展示命中元素） =====
+            const evidenceList = document.getElementById('evidenceList');
+            evidenceList.innerHTML = '';
+            const evidence = r.visualEvidence || [];
+            if (evidence.length === 0) {
+                evidenceList.innerHTML = '<span class="text-sm text-slate-500">视觉依据不足</span>';
+            } else {
+                evidence.forEach(el => {
+                    const span = document.createElement('span');
+                    span.className = 'px-2 py-1 rounded text-xs bg-slate-100 text-slate-700 border border-slate-200';
+                    span.textContent = el;
+                    evidenceList.appendChild(span);
+                });
+            }
+
+            lucide.createIcons();
+        }
+
+        function renderIssueCard(issue, tier) {
+            const isP0 = tier === 'p0';
+            const isP1 = tier === 'p1';
+            const borderColor = isP0 ? 'border-red-500' : isP1 ? 'border-amber-400' : 'border-slate-200';
+            const bgColor = isP0 ? 'bg-red-50' : isP1 ? 'bg-amber-50' : 'bg-slate-50';
+            const badgeColor = isP0 ? 'bg-red-100 text-red-700' : isP1 ? 'bg-amber-100 text-amber-700' : 'bg-slate-100 text-slate-500';
+            const badge = isP0 ? 'P0' : isP1 ? 'P1' : 'P2';
+            const titleColor = isP0 ? 'text-slate-800' : isP1 ? 'text-slate-800' : 'text-slate-700';
+
+            return `
+                <div class="p-3 rounded-lg border-l-4 ${borderColor} ${bgColor}">
+                    <div class="flex items-center gap-2 mb-1.5">
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-bold ${badgeColor}">${badge}</span>
+                        <span class="font-medium text-sm ${titleColor}">${issue.title || '未命名问题'}</span>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2 mb-1.5">
+                        ${issue.rule ? `<span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white text-slate-600 border border-slate-200">${issue.rule}</span>` : ''}
+                        <span class="px-1.5 py-0.5 rounded text-[10px] font-medium bg-white text-slate-500 border border-slate-200">${issue.element || '未识别元素'}</span>
+                    </div>
+                    ${issue.conflict ? `<div class="text-xs text-slate-600 mb-1">${issue.conflict}</div>` : ''}
+                    <div class="text-xs font-medium ${isP0 ? 'text-red-700' : isP1 ? 'text-amber-700' : 'text-slate-600'}">${issue.action || issue.fix || '需处理'}</div>
+                </div>
+            `;
+        }
+
+        function exportReport(fmt) {
+            if (!auditResult) return;
+            const r = auditResult;
+            const ts = new Date().toLocaleString('zh-CN');
+
+            const pc = r.primaryCause || null;
+            const ac = r.accompanying || [];
+            const res = r.residual || [];
+            const ruleHits = r.ruleHits || [];
+
+            if (fmt === 'md') {
+                const md = `# 注意力治理裁决报告
+
+**时间**: ${ts}  
+**评分**: ${r.score || 0}/100  
+**结论**: ${r.verdict || 'unknown'}  
+**等级**: ${r.level || '-'}
+
+## 管理层摘要
+${r.executiveSummary || r.summary || '-'}
+
+## P0 主因（唯一致命问题）
+${pc ? `- **${pc.title}**
+  - 规则: ${pc.rule || '-'} | 元素: ${pc.element || '-'}
+  - 冲突: ${pc.conflict || '-'}
+  - 动作: ${pc.action || '-'}` : '无'}
+
+## 伴随冲突
+${ac.length > 0 ? ac.map(i => `- **${i.title}**
+  - 规则: ${i.rule || '-'} | 元素: ${i.element || '-'}
+  - 冲突: ${i.conflict || '-'}
+  - 动作: ${i.action || '-'}`).join('\n\n') : '无'}
+
+## 残留噪声
+${res.length > 0 ? res.map(i => `- **${i.title}**
+  - 元素: ${i.element || '-'}
+  - 冲突: ${i.conflict || '-'}
+  - 动作: ${i.action || '-'}`).join('\n\n') : '无'}
+
+## 优先治理动作
+${(r.priorityActions || r.priorityOrder || []).slice(0, 3).map((s, i) => `${i + 1}. ${s}`).join('\n')}
+
+## 规则命中
+| 规则 | 结果 | 命中元素 | 说明 |
+|---|---|---|---|
+${ruleHits.map(h => `| ${h.rule} | ${h.result} | ${h.element || '-'} | ${h.note || ''} |`).join('\n')}
+
+## 视觉依据
+${(r.visualEvidence || []).join('、') || '无'}`;
+                download(md, `report-${Date.now()}.md`, 'text/markdown');
+                showToast('Markdown 已导出');
+            } else {
+                download(JSON.stringify(r, null, 2), `report-${Date.now()}.json`, 'application/json');
+                showToast('JSON 已导出');
+            }
+        }
+
+        function download(content, filename, type) {
+            const blob = new Blob([content], { type });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = filename;
+            document.body.appendChild(a);
+            a.click();
+            setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+        }
+
+        async function testModel() {
+            const apiKey = getApiKey();
+            if (!apiKey) return;
+            const apiUrl = getApiUrl();
+            showToast('🔄 测试连接中...');
+            try {
+                const response = await fetch(`${apiUrl}?key=${apiKey}`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: 'hi' }] }] })
+                });
+                if (!response.ok) {
+                    const body = await response.json().catch(() => ({}));
+                    showToast('❌ 连接失败，请检查配置');
+                    console.error('Test failed:', body);
+                } else {
+                    showToast('✅ 连接正常');
+                }
+            } catch (e) {
+                showToast('❌ 网络异常，请检查网络后重试');
+            }
+        }
+
+        function resetAll() {
+            files = [];
+            auditResult = null;
+            document.getElementById('previewGrid').innerHTML = '';
+            document.getElementById('previewArea').classList.add('hidden');
+            document.getElementById('textInput').value = '';
+            document.getElementById('report-section').classList.add('hidden');
+            document.getElementById('input-section').classList.remove('hidden');
+            document.getElementById('fileCountBadge').textContent = '0';
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('toast');
+            const txt = document.getElementById('toastMsg');
+            txt.textContent = msg;
+            toast.classList.remove('opacity-0', 'translate-y-8');
+            toast.classList.add('opacity-100', 'translate-y-0');
+            setTimeout(() => {
+                toast.classList.add('opacity-0', 'translate-y-8');
+                toast.classList.remove('opacity-100', 'translate-y-0');
+            }, 2500);
+        }
+    </script>
+</body>
+</html>
